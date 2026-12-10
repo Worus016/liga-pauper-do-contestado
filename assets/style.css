@@ -645,3 +645,14 @@ body.deckpage .hero-grid,body.deckpage .legend{display:none}
 .org-etapas select{min-height:36px;border-radius:999px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);padding:0 12px;font:inherit;font-size:14px;max-width:260px}
 .criar-et{grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));background:var(--surface2);border-radius:14px;padding:14px}
 @media(max-width:600px){.org-etapas li{grid-template-columns:1fr}.org-etapas select{max-width:100%}}
+
+/* ---------- campo de deck com busca ---------- */
+.dpick{position:relative}
+.dpick input{min-height:44px;border-radius:12px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);padding:0 12px;font:inherit;font-size:16px;width:100%}
+.dpick input:focus{border-color:var(--ink);outline:none}
+.dpick-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;list-style:none;margin:0;padding:4px;max-height:300px;overflow:auto;background:var(--surface2);border:1px solid var(--line2);border-radius:12px;box-shadow:0 14px 34px rgba(0,0,0,.45)}
+.dpick-list li{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:10px 12px;border-radius:8px;cursor:pointer;min-height:44px;align-items:center}
+.dpick-list li small{color:var(--muted);font-size:12px;text-align:right}
+.dpick-list li:hover,.dpick-list li.on{background:var(--chip)}
+.dpick-list li.livre b{color:var(--accent)}
+.dpick-list li.vazio{color:var(--muted);cursor:default}

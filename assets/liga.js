@@ -27,17 +27,8 @@
   var aba = "ranking";
   var primeira = true; // com uma liga só, abre direto nela
 
-  function deckSelect(id, atual) {
-    var achou = false;
-    var html = '<select id="' + id + '"><option value="">Escolha o deck…</option>' + DECKS.map(function (a) {
-      return '<optgroup label="' + esc(a.nome) + '">' + a.decks.map(function (d) {
-        if (d.nome === atual) achou = true;
-        return "<option" + (d.nome === atual ? " selected" : "") + ">" + esc(d.nome) + "</option>";
-      }).join("") + "</optgroup>";
-    }).join("");
-    if (atual && !achou) html += "<option selected>" + esc(atual) + "</option>";
-    return html + "</select>";
-  }
+  function deckSelect(id, atual) { return DeckPicker.html(id, atual); }
+
 
   /* =================== janela (lista de deck / editar) =================== */
   var ov = document.createElement("div");
@@ -282,5 +273,5 @@
 
   /* =================== início =================== */
   if (!PD.temPlanilha) { app.innerHTML = '<div class="muted-box">A liga precisa da planilha configurada (assets/config.js).</div>'; return; }
-  PD.carregar().then(function (d) { DECKS = d.arquetipos; rota(); }).catch(function () { DECKS = []; rota(); });
+  PD.carregar().then(function (d) { DECKS = d.arquetipos; DeckPicker.dados(DECKS); rota(); }).catch(function () { DECKS = []; DeckPicker.dados((window.PAUPER || {}).arquetipos || []); rota(); });
 })();

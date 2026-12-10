@@ -30,17 +30,8 @@
   var offset = 0;       // diferença entre o relógio do servidor e o deste aparelho
   var timerId = null, refreshId = null;
 
-  function deckSelect(id, atual) {
-    var achou = false;
-    var html = '<select id="' + id + '"><option value="">Escolha seu deck…</option>' + DECKS.map(function (a) {
-      return '<optgroup label="' + esc(a.nome) + '">' + a.decks.map(function (d) {
-        if (d.nome === atual) achou = true;
-        return "<option" + (d.nome === atual ? " selected" : "") + ">" + esc(d.nome) + "</option>";
-      }).join("") + "</optgroup>";
-    }).join("");
-    if (atual && !achou) html += "<option selected>" + esc(atual) + "</option>";
-    return html + "</select>";
-  }
+  function deckSelect(id, atual) { return DeckPicker.html(id, atual); }
+
 
   /* =================== LISTA =================== */
   function rota() {
@@ -407,5 +398,5 @@
 
   /* =================== início =================== */
   if (!PD.temPlanilha) { app.innerHTML = '<div class="muted-box">Os torneios precisam da planilha configurada.</div>'; return; }
-  PD.carregar().then(function (d) { DECKS = d.arquetipos; rota(); }).catch(function () { DECKS = []; rota(); });
+  PD.carregar().then(function (d) { DECKS = d.arquetipos; DeckPicker.dados(DECKS); rota(); }).catch(function () { DECKS = []; DeckPicker.dados((window.PAUPER || {}).arquetipos || []); rota(); });
 })();
