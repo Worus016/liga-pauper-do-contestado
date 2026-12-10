@@ -19,10 +19,6 @@ As abas da planilha são criadas sozinhas na primeira gravação:
 - **Usuarios** – contas (a senha fica só como *hash*; não edite as colunas *hash* e *sal*). A 1ª conta vira administradora.
 - **Ligas** – nome, nº de etapas e o torneio de cada etapa.
 - **TorEventos / TorInscritos / TorMesas** – torneios (inscrições com deck e lista, pareamentos e resultados).
-- **Partidas** – ao encerrar um torneio, as partidas são copiadas para cá (histórico).
 
 ## Se mudar o script depois
 **Implantar → Gerenciar implantações → lápis → Versão: Nova versão**. Assim a URL continua a mesma.
-
-## Observação
-O `Code.gs` é o mesmo do site pauper-decks, então tem funções que esta liga não usa (classificação de decks, mtgtop8). Elas ficam paradas: não é preciso rodar `instalarSincronizacao`.
