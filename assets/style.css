@@ -367,7 +367,7 @@ html.gate body{overflow:hidden}
 .tabs{overflow-x:auto;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
 .tabs a{white-space:nowrap}
-.voltar{color:var(--muted);font-weight:700;text-decoration:none;font-size:14px}
+.voltar,.voltar-liga{color:var(--muted);font-weight:700;text-decoration:none;font-size:14px}
 a.evitem{text-decoration:none}
 .evtag.inscricoes{background:var(--g);color:#fff}
 .evtag.andamento,.evtag.top{background:var(--accent);color:#fff}
@@ -656,3 +656,14 @@ body.deckpage .hero-grid,body.deckpage .legend{display:none}
 .dpick-list li:hover,.dpick-list li.on{background:var(--chip)}
 .dpick-list li.livre b{color:var(--accent)}
 .dpick-list li.vazio{color:var(--muted);cursor:default}
+
+/* ---------- página única: torneio dentro da Liga, Deck x Deck ---------- */
+.tabs-brand{font-weight:800;font-size:14px;color:var(--muted);padding:9px 4px;margin-right:auto}
+.tor-embed .section{padding-top:4px}
+.dxdseg{margin-bottom:4px}
+.matrix.dxd thead th{white-space:normal;min-width:84px;max-width:120px;vertical-align:bottom;line-height:1.2}
+.matrix.dxd td{min-width:84px}
+.matrix.dxd td.mirror{color:var(--muted);background:var(--surface2)}
+.matrix.dxd th.rowh{white-space:normal;min-width:130px}
+.seg.dxdseg{grid-template-columns:repeat(2,minmax(0,200px))}
+.seg.dxdseg button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}

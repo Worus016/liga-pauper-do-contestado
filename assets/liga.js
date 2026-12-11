@@ -1,5 +1,5 @@
 /*
- * Liga: várias etapas (padrão 6), cada uma é um torneio da aba Torneios.
+ * Liga: várias etapas (padrão 6), cada uma é um torneio (aberto dentro da aba Etapas).
  * Ranking geral somando o suíço de todas as etapas, decks e listas de cada
  * jogador por etapa (cartas pelo Scryfall). Editam: criador da liga e admins.
  */
@@ -25,6 +25,7 @@
   var DECKS = [];   // arquétipos do site, para o seletor de deck
   var L = null;     // liga aberta
   var aba = "ranking";
+  var etapaAberta = null; // etapa com o torneio aberto dentro da aba Etapas
   var primeira = true; // com uma liga só, abre direto nela
 
   function deckSelect(id, atual) { return DeckPicker.html(id, atual); }
@@ -124,25 +125,26 @@
 
   /* =================== LIGA =================== */
   function abrir(id, silencioso) {
-    if (!silencioso) app.innerHTML = '<p><a href="#" class="voltar">← Ligas</a></p><p class="muted-box">Carregando liga…</p>';
+    if (!silencioso) app.innerHTML = '<p><a href="#" class="voltar-liga">← Ligas</a></p><p class="muted-box">Carregando liga…</p>';
     return PD.enviar({ action: "ligaVer", id: id }).then(function (r) {
       L = r; render();
-    }).catch(function (e) { app.innerHTML = '<p><a href="#" class="voltar">← Ligas</a></p><div class="muted-box">' + esc(e.message) + "</div>"; });
+    }).catch(function (e) { app.innerHTML = '<p><a href="#" class="voltar-liga">← Ligas</a></p><div class="muted-box">' + esc(e.message) + "</div>"; });
   }
 
   function render() {
     var enc = L.etapas.filter(function (e) { return e.status === "encerrado"; }).length;
-    var abas = [["ranking", "🏆 Ranking geral"], ["etapas", "Etapas"], ["decks", "Decks e listas"]];
+    var abas = [["ranking", "🏆 Ranking geral"], ["etapas", "Etapas"], ["dxd", "Deck x Deck"], ["decks", "Decks e listas"]];
     if (L.organizador) abas.push(["org", "Organizar"]);
-    app.innerHTML = '<section class="section"><p><a href="#" class="voltar">← Ligas</a></p>' +
+    app.innerHTML = '<section class="section"><p><a href="#" class="voltar-liga">← Ligas</a></p>' +
       '<div class="torhead"><div><span class="evtag">' + enc + " de " + L.etapas.length + ' etapas encerradas</span><h2 class="torname">' + esc(L.nome) + '</h2><p class="hint">org. ' + esc(L.criador) + " • " + plural(Object.keys(L.jogadores).length, "jogador", "jogadores") + "</p></div>" +
       '<button type="button" class="fbtn ghost" id="atualizar">↻ Atualizar</button></div>' +
       '<div class="scroller tabsbar" role="tablist">' + abas.map(function (a) { return '<button type="button" class="fbtn" role="tab" data-aba="' + a[0] + '" aria-pressed="' + (aba === a[0]) + '">' + a[1] + "</button>"; }).join("") + "</div>" +
       '<div id="painel"></div></section>';
-    app.querySelector(".tabsbar").addEventListener("click", function (e) { var b = e.target.closest("[data-aba]"); if (b) { aba = b.dataset.aba; render(); } });
+    app.querySelector(".tabsbar").addEventListener("click", function (e) { var b = e.target.closest("[data-aba]"); if (b) { aba = b.dataset.aba; etapaAberta = null; render(); } });
     $("atualizar").addEventListener("click", function () { this.disabled = true; abrir(L.id, true); });
     if (aba === "org" && !L.organizador) aba = "ranking";
-    ({ ranking: painelRanking, etapas: painelEtapas, decks: painelDecks, org: painelOrg }[aba] || painelRanking)();
+    if (window.Torneio) Torneio.parar();
+    ({ ranking: painelRanking, etapas: painelEtapas, dxd: painelDxD, decks: painelDecks, org: painelOrg }[aba] || painelRanking)();
   }
 
   function painelRanking() {
@@ -169,8 +171,16 @@
   }
   function cliqueVer(e) { var b = e.target.closest("[data-ver]"); if (!b) return; var x = b.dataset.ver.split("|"); verLista(+x[0], x.slice(1).join("|")); }
 
+  function abrirEtapa(n) { aba = "etapas"; etapaAberta = n; render(); window.scrollTo({ top: app.offsetTop - 10, behavior: "smooth" }); }
   function painelEtapas() {
     var p = $("painel");
+    var ab = etapaAberta && L.etapas[etapaAberta - 1];
+    if (ab && ab.torneio && window.Torneio) {
+      p.innerHTML = '<div id="torApp" class="tor-embed"></div>';
+      Torneio.abrir($("torApp"), ab.torneio, function () { etapaAberta = null; abrir(L.id, true); });
+      return;
+    }
+    etapaAberta = null;
     p.innerHTML = '<div class="liga-grid">' + L.etapas.map(function (e) {
       if (!e.torneio) return '<div class="chart etapa vazia"><span class="num">Etapa ' + e.n + '</span><h3>A definir</h3><p class="hint">' + (L.organizador ? 'Crie ou vincule o torneio em <button type="button" class="linkbtn" data-ir="org">Organizar</button>.' : "O organizador ainda não marcou esta etapa.") + "</p></div>";
       var top = e.classificacao.filter(function (c) { return c.v + c.d + c.e > 0; }).slice(0, 4);
@@ -180,12 +190,54 @@
         '<p class="hint"><span class="evtag ' + esc(e.status) + '">' + esc(sub) + "</span> " + plural(e.jogadores, "jogador", "jogadores") + "</p>" +
         (e.campeao ? '<p class="campeao-l">🏆 ' + esc(L.jogadores[e.campeao] || "?") + "</p>" : "") +
         (top.length ? '<ol class="mini-cls">' + top.map(function (c) { return '<li><button type="button" class="linkbtn" data-ver="' + e.n + "|" + esc(c.jogador) + '">' + esc(L.jogadores[c.jogador] || "?") + "</button><span>" + c.pts + " pts</span></li>"; }).join("") + "</ol>" : "") +
-        '<div class="actions"><a class="fbtn" href="organizador.html#t=' + encodeURIComponent(e.torneio) + '">' + (e.status === "inscricoes" ? "Inscrever-se / ver torneio" : "Abrir torneio") + " →</a></div></div>";
+        '<div class="actions"><button type="button" class="' + (e.status === "inscricoes" || e.status === "andamento" || e.status === "top" ? "btn sm" : "fbtn") + '" data-etapa="' + e.n + '">' + (e.status === "inscricoes" ? "Inscrever-se" : e.status === "encerrado" ? "Ver etapa" : "Minha mesa e pareamentos") + "</button></div></div>";
     }).join("") + "</div>";
     p.addEventListener("click", function (ev) {
       var ir = ev.target.closest("[data-ir]"); if (ir) { aba = ir.dataset.ir; render(); return; }
+      var et = ev.target.closest("[data-etapa]"); if (et) { abrirEtapa(+et.dataset.etapa); return; }
       cliqueVer(ev);
     });
+  }
+
+  /* ---------- Deck x Deck ---------- */
+  function painelDxD() {
+    var p = $("painel"), M = {}, tot = {}, fase = painelDxD.fase || "todas";
+    var parts = (L.partidas || []).filter(function (x) { return fase === "todas" || x.fase === "suico"; });
+    function nome(d) { return d || "Não informado"; }
+    function soma(o, r) { o.n++; if (r === "W") o.v++; else if (r === "L") o.d++; else o.e++; }
+    function cel(a, b) { M[a] = M[a] || {}; return (M[a][b] = M[a][b] || { v: 0, d: 0, e: 0, n: 0 }); }
+    parts.forEach(function (x) {
+      var a = nome(x.d1), b = nome(x.d2), r = x.v1 > x.v2 ? "W" : x.v1 < x.v2 ? "L" : "D";
+      tot[a] = tot[a] || { v: 0, d: 0, e: 0, n: 0 }; tot[b] = tot[b] || { v: 0, d: 0, e: 0, n: 0 };
+      if (a === b) { cel(a, a).n++; return; } // espelho: não conta para o % do deck
+      soma(cel(a, b), r); soma(cel(b, a), r === "W" ? "L" : r === "L" ? "W" : "D");
+      soma(tot[a], r); soma(tot[b], r === "W" ? "L" : r === "L" ? "W" : "D");
+    });
+    var decks = Object.keys(tot).sort(function (a, b) { return tot[b].n - tot[a].n || a.localeCompare(b); });
+    var seg = '<div class="seg dxdseg" role="group" aria-label="Partidas consideradas"><button type="button" data-fase="todas" aria-pressed="' + (fase === "todas") + '">Suíço + top cut</button><button type="button" data-fase="suico" aria-pressed="' + (fase === "suico") + '">Só suíço</button></div>';
+    var nota = (L.partidasOcultas ? '<p class="chart-note">' + plural(L.partidasOcultas, "partida de etapa em andamento fica", "partidas de etapas em andamento ficam") + " de fora até a etapa terminar (os decks ainda estão ocultos).</p>" : "");
+    if (!decks.length) { p.innerHTML = seg + '<div class="muted-box">O Deck x Deck aparece quando uma etapa terminar (os decks ficam ocultos durante a etapa).</div>' + nota; ligarSeg(); return; }
+    function pctTxt(o) { return o.n ? Math.round((o.v + o.e / 2) / o.n * 100) : null; }
+    function cor(pc) { return "color-mix(in srgb, var(--g) " + pc + "%, var(--accent))"; }
+    var barras = decks.map(function (d) {
+      var o = tot[d], pc = pctTxt(o);
+      if (pc === null) return "";
+      return '<div class="wr-row"><span class="wr-name">' + esc(d) + '</span><span class="wr-track"><i style="width:' + (o.v / o.n * 100) + '%;background:var(--g)"></i><i style="width:' + (o.e / o.n * 100) + '%;background:var(--tie)"></i><i style="width:' + (o.d / o.n * 100) + '%;background:var(--accent)"></i></span><span class="wr-num"><b>' + pc + "%</b><small>" + o.v + "-" + o.d + "-" + o.e + "</small></span></div>";
+    }).join("");
+    var tabela = '<div class="matrix-wrap"><table class="matrix dxd"><thead><tr><th class="rowh">Deck ↓ contra →</th>' + decks.map(function (d) { return '<th title="' + esc(d) + '"><span>' + esc(d) + "</span></th>"; }).join("") + '<th class="tot">Total</th></tr></thead><tbody>' +
+      decks.map(function (a) {
+        return '<tr><th class="rowh">' + esc(a) + "</th>" + decks.map(function (b) {
+          var o = (M[a] || {})[b];
+          if (!o || !o.n) return '<td class="empty-c">·</td>';
+          if (a === b) return '<td class="mirror" title="Espelho">=<small>' + plural(o.n, "partida", "partidas") + "</small></td>";
+          var pc = pctTxt(o);
+          return '<td style="background:' + cor(pc) + ';color:#fff" title="' + esc(a) + " x " + esc(b) + ": " + o.v + "-" + o.d + "-" + o.e + '">' + pc + "%<small>" + o.v + "-" + o.d + "-" + o.e + "</small></td>";
+        }).join("") + '<td class="tot">' + (pctTxt(tot[a]) === null ? "—" : pctTxt(tot[a]) + "%") + "<small>" + plural(tot[a].n, "partida", "partidas") + "</small></td></tr>";
+      }).join("") + "</tbody></table></div>";
+    p.innerHTML = seg + '<article class="chart" style="margin:12px 0"><h3 class="mh">Desempenho por deck</h3>' + barras + '<div class="legend-mini"><span><i class="sw" style="background:var(--g)"></i> Vitória</span><span><i class="sw" style="background:var(--tie)"></i> Empate</span><span><i class="sw" style="background:var(--accent)"></i> Derrota</span></div></article>' +
+      tabela + '<p class="chart-note">Cada célula é o % de vitórias do deck da linha contra o deck da coluna (empate vale meia vitória), com V-D-E embaixo. Espelhos não entram no %. Byes não contam.</p>' + nota;
+    ligarSeg();
+    function ligarSeg() { p.querySelector(".dxdseg").addEventListener("click", function (e) { var b = e.target.closest("[data-fase]"); if (b) { painelDxD.fase = b.dataset.fase; painelDxD(); } }); }
   }
 
   function painelDecks() {
@@ -220,9 +272,9 @@
   function painelOrg() {
     var p = $("painel");
     var livres = L.livres.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.nome) + " — " + fmtDate(t.data) + " (" + esc(STATUS[t.status] || t.status) + ")</option>"; }).join("");
-    p.innerHTML = '<div class="chart"><h3 class="mh">Etapas</h3><p class="hint">Crie o torneio de cada etapa por aqui (ele aparece na aba Torneios para as inscrições) ou vincule um torneio que já existe.</p><ul class="org-etapas">' +
+    p.innerHTML = '<div class="chart"><h3 class="mh">Etapas</h3><p class="hint">Crie o torneio de cada etapa por aqui. Ele abre na aba <b>Etapas</b>, onde os jogadores se inscrevem e reportam as mesas, e você conduz as rodadas.</p><ul class="org-etapas">' +
       L.etapas.map(function (e) {
-        if (e.torneio) return '<li><b>Etapa ' + e.n + '</b><span>' + esc(e.nome) + ' <span class="evtag ' + esc(e.status) + '">' + esc(STATUS[e.status] || "") + '</span></span><span class="actions"><a class="fbtn" href="organizador.html#t=' + encodeURIComponent(e.torneio) + '">Abrir</a><button type="button" class="fbtn ghost danger" data-desv="' + e.n + '">Desvincular</button></span></li>';
+        if (e.torneio) return '<li><b>Etapa ' + e.n + '</b><span>' + esc(e.nome) + ' <span class="evtag ' + esc(e.status) + '">' + esc(STATUS[e.status] || "") + '</span></span><span class="actions"><button type="button" class="fbtn" data-etapa="' + e.n + '">Abrir</button><button type="button" class="fbtn ghost danger" data-desv="' + e.n + '">Desvincular</button></span></li>';
         return '<li><b>Etapa ' + e.n + '</b><span class="hint">sem torneio</span><span class="actions"><button type="button" class="fbtn" data-criar="' + e.n + '">+ Criar torneio</button>' + (livres ? '<select data-vinc="' + e.n + '" aria-label="Vincular torneio existente"><option value="">Vincular existente…</option>' + livres + "</select>" : "") + '</span><form class="mform criar-et" data-form="' + e.n + '" hidden>' +
           '<div class="field"><label>Data</label><input type="date" name="data" value="' + hoje() + '"></div>' +
           '<div class="field"><label>Local (loja)</label><input name="local" maxlength="80" placeholder="Ex.: loja do grupo"></div>' +
@@ -243,6 +295,7 @@
         .catch(function (err) { toast(err.message); if (btn) btn.disabled = false; });
     }
     p.addEventListener("click", function (ev) {
+      var et = ev.target.closest("[data-etapa]"); if (et) { abrirEtapa(+et.dataset.etapa); return; }
       var c = ev.target.closest("[data-criar]");
       if (c) { var f = p.querySelector('[data-form="' + c.dataset.criar + '"]'); f.hidden = !f.hidden; return; }
       var d = ev.target.closest("[data-desv]");
@@ -264,12 +317,12 @@
       if (f.id === "edLiga") { enviar({ action: "ligaEditar", id: L.id, nome: $("edNome").value, etapas: $("edEt").value }, "Liga salva", f.querySelector(".btn")); return; }
       if (f.dataset.form) {
         var n = +f.dataset.form;
-        enviar({ action: "ligaCriarEtapa", id: L.id, etapa: n, data: f.data.value, local: f.local.value, rodadas: f.rodadas.value, top: f.top.value, tempo: f.tempo.value }, "Etapa " + n + " criada — os jogadores já podem se inscrever na aba Torneios", f.querySelector(".btn"));
+        enviar({ action: "ligaCriarEtapa", id: L.id, etapa: n, data: f.data.value, local: f.local.value, rodadas: f.rodadas.value, top: f.top.value, tempo: f.tempo.value }, "Etapa " + n + " criada — os jogadores já podem se inscrever", f.querySelector(".btn")).then(function (r) { if (r) abrirEtapa(n); });
       }
     });
   }
 
-  app.addEventListener("click", function (e) { var v = e.target.closest(".voltar"); if (v) { e.preventDefault(); location.hash = ""; } });
+  app.addEventListener("click", function (e) { var v = e.target.closest(".voltar-liga"); if (v) { e.preventDefault(); location.hash = ""; } });
 
   /* =================== início =================== */
   if (!PD.temPlanilha) { app.innerHTML = '<div class="muted-box">A liga precisa da planilha configurada (assets/config.js).</div>'; return; }

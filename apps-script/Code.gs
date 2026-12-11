@@ -657,7 +657,7 @@ function ligaListar_(u) {
 function ligaVer_(u, id) {
   var l = ligaCarrega_(id), org = ligaOrganiza_(u, l);
   var todosT = ler_('TorEventos'), tev = {}; todosT.forEach(function (t) { tev[String(t.id)] = t; });
-  var jog = {}, insG = [], mesasG = [], etapas = [];
+  var jog = {}, insG = [], mesasG = [], etapas = [], partidas = [], ocultas = 0;
   l.torneios.forEach(function (tid, k) {
     var e = { n: k + 1, torneio: '', nome: '', data: '', local: '', status: '', rodada: 0, rodadas: 0, jogadores: 0, campeao: '', classificacao: [] };
     if (!tid || !tev[tid]) { etapas.push(e); return; }
@@ -681,6 +681,14 @@ function ligaVer_(u, id) {
         editar: meu || e.organizador };
     });
     if (!fin && t.status === 'encerrado' && cls[0] && cls[0].v + cls[0].d + cls[0].e > 0) e.campeao = chave[cls[0].id];
+    // partidas com o deck de cada lado (Deck x Deck); decks ocultos ficam de fora até a etapa acabar
+    c.mesas.forEach(function (m) {
+      if (!m.j2 || m.status !== 'reportada') return;
+      var a = porIns[m.j1], o = porIns[m.j2];
+      if (!a || !o) return;
+      if (!verDeck) { ocultas++; return; }
+      partidas.push({ etapa: k + 1, fase: m.fase, d1: String(a.deck || ''), d2: String(o.deck || ''), v1: m.v1, v2: m.v2, e: m.e });
+    });
     // partidas do suíço para o ranking geral (ids trocados pela chave do jogador)
     c.ins.forEach(function (i) { insG.push({ id: chave[i.id], nick: i.nick, deck: '', drop: 0 }); });
     c.mesas.forEach(function (m) {
@@ -705,7 +713,7 @@ function ligaVer_(u, id) {
       .sort(function (a, b) { return String(b.data).localeCompare(String(a.data)); });
   }
   var nomes = {}; Object.keys(jog).forEach(function (k) { nomes[k] = jog[k].nick; });
-  return { id: l.id, nome: l.nome, etapas: etapas, criador: l.criador, organizador: org, geral: geral, jogadores: nomes, livres: livres, eu: 'u:' + u.id };
+  return { id: l.id, nome: l.nome, etapas: etapas, criador: l.criador, organizador: org, geral: geral, jogadores: nomes, livres: livres, eu: 'u:' + u.id, partidas: partidas, partidasOcultas: ocultas };
 }
 
 function ligaCriar_(u, b) {

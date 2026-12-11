@@ -5,7 +5,8 @@
 (function () {
   "use strict";
   var PD = window.PauperDados;
-  var app = document.getElementById("app");
+  var app = null;       // contêiner do torneio dentro da página da Liga
+  var aoVoltar = null;  // volta para a lista de etapas
   var STATUS = { inscricoes: "Inscrições abertas", andamento: "Em andamento", top: "Top cut", encerrado: "Encerrado" };
   var PLACARES = [[2, 0, 0], [2, 1, 0], [1, 1, 1], [1, 2, 0], [0, 2, 0]];
 
@@ -33,67 +34,13 @@
   function deckSelect(id, atual) { return DeckPicker.html(id, atual); }
 
 
-  /* =================== LISTA =================== */
-  function rota() {
-    clearInterval(refreshId); clearInterval(timerId);
-    var id = new URLSearchParams(location.hash.replace(/^#/, "")).get("t");
-    if (id) abrirTorneio(id); else lista();
-  }
-  window.addEventListener("hashchange", rota);
-
-  function lista() {
-    T = null;
-    document.body.classList.remove("det");
-    app.innerHTML = '<section class="kpirow" id="torKpis"></section><div class="actions" style="margin:6px 0 4px"><button class="btn" type="button" id="novoBtn">+ Criar torneio</button></div><div id="torLista"><p class="muted-box">Carregando…</p></div>';
-    $("novoBtn").addEventListener("click", formCriar);
-    PD.enviar({ action: "torListar" }).then(function (r) {
-      LOJAS = []; r.torneios.forEach(function (t) { if (t.local && LOJAS.indexOf(t.local) < 0) LOJAS.push(t.local); });
-      var grupos = [["Acontecendo agora", ["andamento", "top"]], ["Inscrições abertas", ["inscricoes"]], ["Encerrados", ["encerrado"]]];
-      var conta = function (sts) { return r.torneios.filter(function (t) { return sts.indexOf(t.status) > -1; }).length; };
-      var meus = r.torneios.filter(function (t) { return t.inscrito; }).length;
-      $("torKpis").innerHTML = [[conta(["andamento", "top"]), "acontecendo agora"], [conta(["inscricoes"]), "com inscrições abertas"], [conta(["encerrado"]), "encerrados"], [meus, "com você inscrito"]]
-        .map(function (k) { return '<div class="kpi2"><b>' + k[0] + "</b><span>" + k[1] + "</span></div>"; }).join("");
-      var html = grupos.map(function (g) {
-        var ts = r.torneios.filter(function (t) { return g[1].indexOf(t.status) > -1; });
-        if (!ts.length) return "";
-        return '<article class="panel" style="margin-top:12px"><header><h2>' + g[0] + " <span>" + ts.length + '</span></h2></header><ul class="evlist torlist">' + ts.map(function (t) {
-          var info = t.status === "andamento" ? "Rodada " + t.rodada + " de " + t.rodadas : t.status === "top" ? "Top cut" : plural(t.jogadores, "jogador", "jogadores");
-          return '<li><a class="evitem" href="#t=' + esc(t.id) + '"><span class="evtag ' + t.status + '">' + STATUS[t.status] + '</span><span class="evname">' + esc(t.nome) +
-            '<small class="evloc">' + (t.local ? "📍 " + esc(t.local) + " • " : "") + info + " • org. " + esc(t.criador) + (t.inscrito ? " • ✓ inscrito" : "") + '</small></span><span class="evdate">' + fmtDate(t.data) + "</span></a></li>";
-        }).join("") + "</ul></article>";
-      }).join("");
-      $("torLista").innerHTML = html || '<div class="panel" style="margin-top:12px"><p class="vazio">Nenhum torneio ainda. Crie o primeiro!</p></div>';
-    }).catch(function (e) { $("torLista").innerHTML = '<div class="muted-box">' + esc(e.message) + "</div>"; });
-  }
-
-  function formCriar() {
-    document.body.classList.add("det");
-    app.innerHTML = '<section class="section"><p><a href="#" class="voltar">← Torneios</a></p><div class="sec-head"><h2>Novo torneio</h2></div>' +
-      '<form class="chart mform" id="criarForm">' +
-      '<div class="field wide"><label for="cNome">Nome</label><input id="cNome" required maxlength="80" placeholder="Ex.: Liga de Pauper — Dezembro"></div>' +
-      '<div class="field wide"><label for="cLocal">Local do evento (loja)</label><input id="cLocal" maxlength="80" list="lojasList" placeholder="Ex.: Citadel Hobby Store — Chapecó" autocomplete="off"><datalist id="lojasList">' + LOJAS.map(function (l) { return '<option value="' + esc(l) + '">'; }).join("") + "</datalist></div>" +
-      '<div class="field"><label for="cData">Data</label><input id="cData" type="date" value="' + hoje() + '"></div>' +
-      '<div class="field"><label for="cTempo">Tempo por rodada (min)</label><input id="cTempo" type="number" min="10" max="120" value="50"></div>' +
-      '<div class="field"><label for="cRod">Rodadas do suíço</label><select id="cRod"><option value="0">Automático (pelo nº de jogadores)</option>' + [1, 2, 3, 4, 5, 6, 7, 8].map(function (n) { return '<option value="' + n + '">' + n + "</option>"; }).join("") + "</select></div>" +
-      '<div class="field"><label for="cTop">Eliminatória no final</label><select id="cTop"><option value="0">Sem top (só suíço)</option><option value="2">Final (top 2)</option><option value="4">Top 4</option><option value="8" selected>Top 8</option></select></div>' +
-      '<div class="field wide"><label class="chk"><input type="checkbox" id="cPart" checked> Também vou jogar</label></div>' +
-      '<div class="field wide" id="cDeckBox"><label for="cDeck">Meu deck</label>' + deckSelect("cDeck", "") + "</div>" +
-      '<div class="actions"><button class="btn" type="submit">Criar torneio</button><span class="hint" id="cMsg"></span></div></form></section>';
-    $("cPart").addEventListener("change", function () { $("cDeckBox").hidden = !this.checked; });
-    $("criarForm").addEventListener("submit", function (e) {
-      e.preventDefault();
-      var btn = this.querySelector(".btn"); btn.disabled = true; $("cMsg").textContent = "Criando…";
-      PD.enviar({ action: "torCriar", nome: $("cNome").value, local: $("cLocal").value, data: $("cData").value, tempo: $("cTempo").value, rodadas: $("cRod").value, top: $("cTop").value, participar: $("cPart").checked, deck: $("cDeck").value })
-        .then(function (r) { toast("Torneio criado — divulgue o link para os jogadores se inscreverem"); location.hash = "t=" + r.id; })
-        .catch(function (err) { $("cMsg").textContent = err.message; btn.disabled = false; });
-    });
-  }
-
-  /* =================== TORNEIO =================== */
+  /* =================== TORNEIO (dentro da Liga) =================== */
   function abrirTorneio(id, silencioso) {
-    document.body.classList.add("det");
-    if (!silencioso) app.innerHTML = '<p class="muted-box">Carregando torneio…</p>';
+    var alvo = app;
+    if (!alvo) return Promise.resolve();
+    if (!silencioso) alvo.innerHTML = '<p class="muted-box">Carregando torneio…</p>';
     return PD.enviar({ action: "torVer", id: id }).then(function (t) {
+      if (app !== alvo) return; // saiu do torneio enquanto carregava
       var mudouRodada = !T || T.id !== t.id || T.rodada !== t.rodada;
       T = t; offset = t.agora - Date.now();
       if (mudouRodada) rodadaVista = t.rodada;
@@ -101,11 +48,11 @@
       if (!silencioso && t.status === "encerrado") aba = "res";
       render();
       clearInterval(refreshId);
-      if (t.status !== "encerrado") refreshId = setInterval(function () { if (!document.hidden && !bloqueioRefresh()) abrirTorneio(T.id, true); }, 15000);
-    }).catch(function (e) { app.innerHTML = '<p><a href="#" class="voltar">← Torneios</a></p><div class="muted-box">' + esc(e.message) + "</div>"; });
+      if (t.status !== "encerrado") refreshId = setInterval(function () { if (T && !document.hidden && !bloqueioRefresh()) abrirTorneio(T.id, true); }, 15000);
+    }).catch(function (e) { if (app !== alvo) return; app.innerHTML = '<p><a href="#" class="voltar">← Etapas</a></p><div class="muted-box">' + esc(e.message) + "</div>"; });
   }
   // não recarrega enquanto alguém digita
-  function bloqueioRefresh() { var a = document.activeElement; return a && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && app.contains(a); }
+  function bloqueioRefresh() { var a = document.activeElement; return !app || (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && app.contains(a)); }
 
   function rodadaNome(r) {
     var m = T.mesas.find(function (x) { return x.rodada === r; });
@@ -121,11 +68,11 @@
     if (t.status === "encerrado" || (t.organizador && t.status !== "inscricoes")) abas.splice(t.status === "encerrado" ? 0 : 3, 0, ["res", "📊 Resumo"]);
     if (t.organizador) abas.push(["org", "Organizar"]);
     if (t.status === "inscricoes" && aba === "pares") aba = "mesa";
-    app.innerHTML = '<section class="section"><p><a href="#" class="voltar">← Torneios</a></p>' +
+    app.innerHTML = '<section class="section"><p><a href="#" class="voltar">← Etapas</a></p>' +
       '<div class="torhead"><div><span class="evtag ' + t.status + '">' + STATUS[t.status] + '</span><h2 class="torname">' + esc(t.nome) + "</h2>" + (t.local ? '<p class="torlocal">📍 ' + esc(t.local) + "</p>" : "") + '<p class="hint">' + fmtDate(t.data) + " • org. " + esc(t.criador) + " • " + esc(sub) + "</p></div>" +
       ((t.status === "andamento" || t.status === "top") ? '<div class="timer" id="timer" aria-live="off"><b>--:--</b><small>' + esc(rodadaNome(t.rodada)) + "</small></div>" : "") + "</div>" +
       '<div class="scroller tabsbar" role="tablist">' + abas.map(function (a) { return '<button type="button" class="fbtn" role="tab" data-aba="' + a[0] + '" aria-pressed="' + (aba === a[0]) + '">' + a[1] + "</button>"; }).join("") + "</div>" +
-      '<div id="painel"></div></section>';
+      '<div id="torPainel"></div></section>';
     app.querySelector(".tabsbar").addEventListener("click", function (e) { var b = e.target.closest("[data-aba]"); if (b) { aba = b.dataset.aba; render(); } });
     ({ mesa: painelMesa, pares: painelPares, class: painelClass, jog: painelJog, org: painelOrg, res: painelResumo }[aba] || painelMesa)();
     iniciarTimer();
@@ -146,7 +93,7 @@
 
   /* ---------- Minha mesa / inscrição ---------- */
   function painelMesa() {
-    var t = T, p = $("painel"), eu = t.eu;
+    var t = T, p = $("torPainel"), eu = t.eu;
     if (t.status === "inscricoes") {
       p.innerHTML = '<div class="chart">' + (eu
         ? '<h3 class="mh">✓ Você está inscrito</h3><div class="mform" style="grid-template-columns:1fr"><div class="field"><label for="iDeck">Seu deck</label>' + deckSelect("iDeck", eu.deck) + '</div>' + '<div class="field"><label for="iLista">Lista (opcional — aparece na Liga e para os outros só depois do torneio)</label><textarea id="iLista" rows="7" maxlength="6000" placeholder="4 Spellstutter Sprite&#10;4 Counterspell&#10;…&#10;&#10;Sideboard&#10;3 Hydroblast">' + esc(eu.lista || "") + '</textarea></div>' + '<div class="actions"><button class="btn sm" type="button" id="iSalvar">Salvar deck</button><button class="fbtn ghost danger" type="button" id="iSair">Sair do torneio</button></div></div>'
@@ -200,7 +147,7 @@
 
   /* ---------- Pareamentos ---------- */
   function painelPares() {
-    var t = T, p = $("painel");
+    var t = T, p = $("torPainel");
     var rods = []; t.mesas.forEach(function (m) { if (rods.indexOf(m.rodada) < 0) rods.push(m.rodada); });
     if (!rods.length) { p.innerHTML = '<div class="muted-box">Os pareamentos aparecem quando o torneio começar.</div>'; return; }
     if (rods.indexOf(rodadaVista) < 0) rodadaVista = rods[rods.length - 1];
@@ -248,7 +195,7 @@
 
   /* ---------- Classificação ---------- */
   function painelClass() {
-    var t = T, p = $("painel");
+    var t = T, p = $("torPainel");
     var mostrarDeck = t.status === "encerrado" || t.organizador;
     var temJogos = t.classificacao.some(function (c) { return c.v + c.d + c.e > 0; });
     if (!temJogos) { p.innerHTML = '<div class="muted-box">A classificação aparece depois da primeira rodada.</div>'; return; }
@@ -271,7 +218,7 @@
     return '<div class="wr-row"><span class="wr-name">' + esc(nome) + '</span><span class="wr-track">' + seg + '</span><span class="wr-num"><b>' + Math.round(w / n * 100) + "%</b><small>" + w + "-" + d + "-" + e + (extra || "") + "</small></span></div>";
   }
   function painelResumo() {
-    var t = T, p = $("painel");
+    var t = T, p = $("torPainel");
     var jogadas = t.mesas.filter(function (m) { return m.status === "reportada"; });
     if (!jogadas.length) { p.innerHTML = '<div class="muted-box">O resumo aparece depois que houver resultados.</div>'; return; }
     var deckDe = {}; t.inscritos.forEach(function (i) { deckDe[i.id] = i.deck || "Deck não informado"; });
@@ -321,7 +268,7 @@
 
   /* ---------- Jogadores ---------- */
   function painelJog() {
-    var t = T, p = $("painel");
+    var t = T, p = $("torPainel");
     var mostrarDeck = t.status === "encerrado" || t.organizador;
     var podeAdd = t.organizador && t.status === "inscricoes";
     p.innerHTML = '<div class="chart"><h3 class="mh">' + plural(t.inscritos.length, "jogador", "jogadores") + "</h3>" +
@@ -345,7 +292,7 @@
 
   /* ---------- Organizar ---------- */
   function painelOrg() {
-    var t = T, p = $("painel");
+    var t = T, p = $("torPainel");
     var abertas = t.mesas.filter(function (m) { return m.rodada === t.rodada && m.status !== "reportada"; }).length;
     var ativos = t.inscritos.filter(function (i) { return !i.drop; }).length;
     var principal = "", info = "";
@@ -364,7 +311,7 @@
       '<h3 class="mh" style="margin-top:18px">Dados do torneio</h3><form class="mform" id="edForm"><div class="field wide"><label for="eNome">Nome</label><input id="eNome" maxlength="80" value="' + esc(t.nome) + '"></div>' +
       '<div class="field"><label for="eLocal">Local do evento (loja)</label><input id="eLocal" maxlength="80" value="' + esc(t.local || "") + '" placeholder="Ex.: Citadel Hobby Store"></div><div class="field"><label for="eData">Data</label><input id="eData" type="date" value="' + esc(t.data) + '"></div>' +
       '<div class="actions"><button class="btn sm" type="submit">Salvar dados</button></div></form>' +
-      '<h3 class="mh" style="margin-top:18px">Compartilhar</h3><div class="actions"><button class="fbtn" type="button" id="linkBtn">🔗 Copiar link do torneio</button></div>' +
+      '<h3 class="mh" style="margin-top:18px">Compartilhar</h3><div class="actions"><button class="fbtn" type="button" id="linkBtn">🔗 Copiar link do site</button></div>' +
       '<h3 class="mh" style="margin-top:18px">Outras ações</h3><div class="actions">' +
       ((t.status === "andamento" || t.status === "top") ? '<button class="fbtn ghost" type="button" data-acao="torEncerrar" data-arma="1">Encerrar agora</button>' : "") +
       '<button class="fbtn ghost danger" type="button" data-acao="torApagar" data-arma="1">Apagar torneio</button></div>' +
@@ -378,12 +325,12 @@
     });
     p.addEventListener("click", function (e) {
       var b = e.target.closest("[data-acao],[data-tempo],#linkBtn"); if (!b) return;
-      if (b.id === "linkBtn") { var url = location.href; (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { toast("Link copiado!"); }, function () { toast(url); }); return; }
+      if (b.id === "linkBtn") { var url = location.href.split("#")[0]; (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { toast("Link copiado!"); }, function () { toast(url); }); return; }
       if (b.dataset.arma && !armar(b, "Toque de novo para confirmar")) return;
       var body = b.dataset.tempo ? { action: "torCronometro", id: t.id, acao: b.dataset.tempo } : { action: b.dataset.acao, id: t.id };
       b.disabled = true;
       PD.enviar(body).then(function (r) {
-        if (body.action === "torApagar") { toast("Torneio apagado"); location.hash = ""; return; }
+        if (body.action === "torApagar") { toast("Torneio apagado"); voltar(); return; }
         if (body.action === "torEncerrar" || (r && r.encerrado)) toast("Torneio encerrado — o ranking da liga já foi atualizado");
         else if (body.action === "torIniciar") toast("Rodada 1 pareada!");
         else if (body.action === "torProxima") toast(r && r.fase === "top" ? "Top cut pareado!" : "Nova rodada pareada!");
@@ -394,9 +341,17 @@
     });
   }
 
-  app.addEventListener("click", function (e) { var v = e.target.closest(".voltar"); if (v) { e.preventDefault(); location.hash = ""; } });
+  function voltar() {
+    clearInterval(refreshId); clearInterval(timerId);
+    T = null; var cb = aoVoltar; app = null; aoVoltar = null;
+    if (cb) cb();
+  }
+  document.addEventListener("click", function (e) { var v = app && e.target.closest(".voltar"); if (v && app.contains(v)) { e.preventDefault(); voltar(); } });
 
-  /* =================== início =================== */
-  if (!PD.temPlanilha) { app.innerHTML = '<div class="muted-box">Os torneios precisam da planilha configurada.</div>'; return; }
-  PD.carregar().then(function (d) { DECKS = d.arquetipos; DeckPicker.dados(DECKS); rota(); }).catch(function () { DECKS = []; DeckPicker.dados((window.PAUPER || {}).arquetipos || []); rota(); });
+  window.Torneio = {
+    /** Mostra o torneio `id` dentro de `el`; `cb` é chamado ao voltar. */
+    abrir: function (el, id, cb) { clearInterval(refreshId); clearInterval(timerId); app = el; aoVoltar = cb; aba = "mesa"; rodadaVista = 0; return abrirTorneio(id); },
+    /** Para cronômetro e atualização automática (ao trocar de aba na Liga). */
+    parar: function () { clearInterval(refreshId); clearInterval(timerId); T = null; app = null; aoVoltar = null; }
+  };
 })();
